@@ -53,7 +53,7 @@ impl PostgresSnapshots {
         if versions.len() > 1
             || versions
                 .first()
-                .is_some_and(|r| ![1, 2, 3, 4].contains(&r.get::<_, i32>(0)))
+                .is_some_and(|r| ![1, 2, 3, 4, 5].contains(&r.get::<_, i32>(0)))
         {
             return Err(NexoraError::Storage(
                 "unsupported runtime database schema".into(),
@@ -69,6 +69,14 @@ impl PostgresSnapshots {
         if version < 4 {
             tx.batch_execute(include_str!("../migrations/0004_knowledge.sql"))
                 .map_err(|_| Self::error())?;
+        }
+        if version < 5 {
+            tx.batch_execute("SET LOCAL statement_timeout = 0")
+                .map_err(|_| Self::error())?;
+            tx.batch_execute(include_str!(
+                "../migrations/0005_deduplicated_query_lines.sql"
+            ))
+            .map_err(|_| Self::error())?;
         }
         tx.commit().map_err(|_| Self::error())
     }

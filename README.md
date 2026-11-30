@@ -6,11 +6,11 @@ Shared PostgreSQL persistence packages for durable Nexora worker jobs. This work
 
 PostgreSQL is authoritative for job state. RabbitMQ wake-up messages only notify workers to drain eligible work. Preserve existing lease fencing, retry limits, cancellation rules, project/tenant scope, recipient authorization, secret-encryption formats, and terminal states while extracting the stores.
 
-All packages in this repository are released together at version `0.4.0`.
+All packages in this repository are released together at version `0.4.1`.
 
 ## Repository status
 
-The `0.4.0` extraction is in progress on `develop`.
+The `0.4.1` release deduplicates identical query-line content while preserving each snapshot's path and line mapping.
 
 ## Development
 
