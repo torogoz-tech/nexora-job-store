@@ -1058,7 +1058,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "nexora-analysis-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",
@@ -1105,7 +1105,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-database-connections"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "nexora-core",
  "postgres",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-git-policy"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "nexora-platform",
  "serde",
@@ -1159,7 +1159,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-knowledge-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "getrandom 0.3.4",
@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-notification-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "hkdf",
@@ -1240,7 +1240,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-release-store"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "getrandom 0.3.4",
  "nexora-analysis-store",
@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-runtime"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -1305,7 +1305,7 @@ dependencies = [
 
 [[package]]
 name = "nexora-task-workflow"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "aes-gcm",
  "getrandom 0.3.4",

@@ -82,7 +82,9 @@ impl PostgresQueryIndex {
             writer.finish().map_err(|_| Self::error())?;
         }
         {
-            let sink=tx.copy_in("COPY nexora_runtime.query_lines(tenant_id,repository_id,snapshot_id,path,line_number,content,content_hash,search_text) FROM STDIN BINARY").map_err(|_|Self::error())?;
+            tx.batch_execute("CREATE TEMP TABLE query_line_stage(tenant_id text NOT NULL,repository_id text NOT NULL,snapshot_id text NOT NULL,path text NOT NULL,line_number integer NOT NULL,content bytea NOT NULL,line_checksum text NOT NULL,search_text text NOT NULL) ON COMMIT DROP")
+                .map_err(|_| Self::error())?;
+            let sink=tx.copy_in("COPY query_line_stage(tenant_id,repository_id,snapshot_id,path,line_number,content,line_checksum,search_text) FROM STDIN BINARY").map_err(|_|Self::error())?;
             let mut writer = BinaryCopyInWriter::new(
                 sink,
                 &[
@@ -124,6 +126,28 @@ impl PostgresQueryIndex {
             }
             writer.finish().map_err(|_| Self::error())?;
         }
+        tx.execute(
+            "INSERT INTO nexora_runtime.query_line_contents(tenant_id,content_key,content,search_text) SELECT DISTINCT ON (tenant_id,encode(sha256(content),'hex')) tenant_id,encode(sha256(content),'hex'),content,search_text FROM query_line_stage ORDER BY tenant_id,encode(sha256(content),'hex') ON CONFLICT(tenant_id,content_key) DO NOTHING",
+            &[],
+        )
+        .map_err(|_| Self::error())?;
+        let collision = tx
+            .query_one(
+                "SELECT EXISTS(SELECT 1 FROM query_line_stage AS stage JOIN nexora_runtime.query_line_contents AS content ON content.tenant_id=stage.tenant_id AND content.content_key=encode(sha256(stage.content),'hex') WHERE content.content<>stage.content)",
+                &[],
+            )
+            .map_err(|_| Self::error())?
+            .get::<_, bool>(0);
+        if collision {
+            return Err(NexoraError::Storage(
+                "query line content checksum collision".into(),
+            ));
+        }
+        tx.execute(
+            "INSERT INTO nexora_runtime.query_lines(tenant_id,repository_id,snapshot_id,path,line_number,content_key,line_checksum) SELECT tenant_id,repository_id,snapshot_id,path,line_number,encode(sha256(content),'hex'),line_checksum FROM query_line_stage",
+            &[],
+        )
+        .map_err(|_| Self::error())?;
         tx.execute("INSERT INTO nexora_runtime.query_snapshots(tenant_id,repository_id,snapshot_id,payload_hash,version,summary,summary_hash) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(tenant_id,repository_id,snapshot_id) DO UPDATE SET version=EXCLUDED.version,summary=EXCLUDED.summary,summary_hash=EXCLUDED.summary_hash",&[&s.tenant_id.0,&s.repository_id.0,&s.id.0,&hash,&QuerySnapshot::VERSION,&summary,&Self::digest(&summary)]).map_err(|_|Self::error())?;
         tx.commit().map_err(|_| Self::error())
     }
@@ -187,7 +211,7 @@ impl PostgresQueryIndex {
                 if metadata["total_lines"].as_u64() != Some(total as u64) {
                     return Err(Self::error());
                 }
-                let rows=client.query("SELECT line_number,content,content_hash FROM nexora_runtime.query_lines WHERE tenant_id=$1 AND repository_id=$2 AND snapshot_id=$3 AND path=$4 AND line_number >= $5 AND line_number < $6 ORDER BY line_number",&[t,r,id,path,&(*start_line as i32),&((*start_line+*line_count) as i32)]).map_err(|_|Self::error())?;
+                let rows=client.query("SELECT lines.line_number,content.content,lines.line_checksum FROM nexora_runtime.query_lines AS lines JOIN nexora_runtime.query_line_contents AS content USING(tenant_id,content_key) WHERE lines.tenant_id=$1 AND lines.repository_id=$2 AND lines.snapshot_id=$3 AND lines.path=$4 AND lines.line_number >= $5 AND lines.line_number < $6 ORDER BY lines.line_number",&[t,r,id,path,&(*start_line as i32),&((*start_line+*line_count) as i32)]).map_err(|_|Self::error())?;
                 if rows.len() != (*line_count).min(total.saturating_sub(start_line - 1))
                     || rows
                         .iter()
@@ -237,8 +261,8 @@ impl PostgresQueryIndex {
                 }
                 pattern.push('%');
                 // Candidate normalization is a superset; byte verification precedes count and pagination.
-                let total=client.query_one("SELECT count(*) FROM nexora_runtime.query_lines WHERE tenant_id=$1 AND repository_id=$2 AND snapshot_id=$3 AND search_text LIKE $4 ESCAPE E'\\\\' AND position($5::bytea IN content)>0",&[t,r,id,&pattern,&needle]).map_err(|_|Self::error())?.get::<_,i64>(0) as usize;
-                let rows=client.query("SELECT path,line_number,content,content_hash FROM nexora_runtime.query_lines WHERE tenant_id=$1 AND repository_id=$2 AND snapshot_id=$3 AND search_text LIKE $4 ESCAPE E'\\\\' AND position($5::bytea IN content)>0 ORDER BY path COLLATE \"C\",line_number OFFSET $6 LIMIT $7",&[t,r,id,&pattern,&needle,&(*offset as i64),&(*limit as i64)]).map_err(|_|Self::error())?;
+                let total=client.query_one("SELECT count(*) FROM nexora_runtime.query_lines AS lines JOIN nexora_runtime.query_line_contents AS content USING(tenant_id,content_key) WHERE lines.tenant_id=$1 AND lines.repository_id=$2 AND lines.snapshot_id=$3 AND content.search_text LIKE $4 ESCAPE E'\\\\' AND position($5::bytea IN content.content)>0",&[t,r,id,&pattern,&needle]).map_err(|_|Self::error())?.get::<_,i64>(0) as usize;
+                let rows=client.query("SELECT lines.path,lines.line_number,content.content,lines.line_checksum FROM nexora_runtime.query_lines AS lines JOIN nexora_runtime.query_line_contents AS content USING(tenant_id,content_key) WHERE lines.tenant_id=$1 AND lines.repository_id=$2 AND lines.snapshot_id=$3 AND content.search_text LIKE $4 ESCAPE E'\\\\' AND position($5::bytea IN content.content)>0 ORDER BY lines.path COLLATE \"C\",lines.line_number OFFSET $6 LIMIT $7",&[t,r,id,&pattern,&needle,&(*offset as i64),&(*limit as i64)]).map_err(|_|Self::error())?;
                 let items = rows
                     .iter()
                     .map(|row| {

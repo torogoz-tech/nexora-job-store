@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 - 2026-11-29
+
+- Deduplicate query-line bytes by tenant and SHA-256 content key, preserving per-snapshot path, line number, and checksum mappings.
+- Move search text and trigram indexing to the shared-content table to reduce repeated data and index size.
+- Rebuild the runtime query-line schema transactionally, under a table lock, with checksum-collision validation.
+
 ## 0.4.0 - 2026-11-18
 
 - Initial independent repository extraction for Nexora 0.4.0.

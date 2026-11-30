@@ -38,7 +38,7 @@ fn queries_work_when_canonical_payload_select_is_denied() {
     let repo = result.snapshot.repository_id.clone();
     let id = result.snapshot.id.clone();
     let role = format!("nexora_q_{suffix}");
-    runtime.postgres.client().batch_execute(&format!("CREATE ROLE {role} NOLOGIN; GRANT USAGE ON SCHEMA nexora_runtime TO {role}; GRANT SELECT(tenant_id,repository_id,current_snapshot_id) ON nexora_runtime.repositories TO {role}; GRANT SELECT(tenant_id,repository_id,snapshot_id,payload_hash,state) ON nexora_runtime.snapshots TO {role}; GRANT SELECT ON nexora_runtime.query_snapshots,nexora_runtime.query_files,nexora_runtime.query_lines TO {role}; SET ROLE {role};")).unwrap();
+    runtime.postgres.client().batch_execute(&format!("CREATE ROLE {role} NOLOGIN; GRANT USAGE ON SCHEMA nexora_runtime TO {role}; GRANT SELECT(tenant_id,repository_id,current_snapshot_id) ON nexora_runtime.repositories TO {role}; GRANT SELECT(tenant_id,repository_id,snapshot_id,payload_hash,state) ON nexora_runtime.snapshots TO {role}; GRANT SELECT ON nexora_runtime.query_snapshots,nexora_runtime.query_files,nexora_runtime.query_lines,nexora_runtime.query_line_contents TO {role}; SET ROLE {role};")).unwrap();
     let assertions = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         assert!(
             runtime.snapshot(&tenant, &repo, Some(&id)).is_err(),
